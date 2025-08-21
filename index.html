@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Tính Nhanh Biển Số Xe</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .font-roboto-mono {
+            font-family: 'Roboto Mono', monospace;
+        }
+        /* Custom styles for the license plate */
+        .license-plate {
+            border: 3px solid #000;
+            background: linear-gradient(to bottom, #ffffff 80%, #f0f0f0 100%);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            position: relative;
+        }
+        .license-plate::before {
+            content: '75'; /* Example province code */
+            position: absolute;
+            top: 50%;
+            left: 10%;
+            transform: translateY(-50%);
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: #333;
+        }
+        .license-plate-numbers {
+            letter-spacing: 0.2em;
+        }
+        /* Animation for correct/incorrect answers */
+        .correct-answer {
+            animation: correct 0.5s ease-in-out;
+        }
+        .incorrect-answer {
+            animation: incorrect 0.5s ease-in-out;
+        }
+        @keyframes correct {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+        @keyframes incorrect {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 flex items-center justify-center min-h-screen p-4">
+
+    <div id="app-container" class="w-full max-w-2xl mx-auto bg-white rounded-2xl shadow-xl p-6 md:p-8 text-center transition-all duration-500">
+
+        <!-- Start Screen -->
+        <div id="start-screen">
+            <h1 class="text-3xl md:text-4xl font-bold text-blue-600 mb-4">Tính Nhanh Biển Số</h1>
+            <p class="text-gray-600 mb-8">Cộng 5 số trên biển số xe nhanh nhất có thể!</p>
+            <button id="start-btn" class="w-full bg-blue-600 text-white font-bold py-3 px-6 rounded-lg text-xl hover:bg-blue-700 transition-transform transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-blue-300">
+                Bắt Đầu Chơi
+            </button>
+        </div>
+
+        <!-- Game Screen -->
+        <div id="game-screen" class="hidden">
+            <div class="flex justify-between items-center mb-6">
+                <div id="question-counter" class="text-lg font-semibold text-gray-700">Câu 1/10</div>
+                <div id="timer" class="text-2xl font-bold font-roboto-mono text-red-500">0.00</div>
+            </div>
+
+            <div class="mb-8">
+                <div class="license-plate w-full max-w-sm mx-auto rounded-lg p-4 h-32 flex items-center justify-end">
+                    <span id="license-plate-display" class="license-plate-numbers text-5xl md:text-6xl font-bold font-roboto-mono text-black">12345</span>
+                </div>
+            </div>
+            
+            <div id="answers-container" class="grid grid-cols-2 gap-4">
+                <!-- Answer buttons will be generated here -->
+            </div>
+        </div>
+
+        <!-- End Screen -->
+        <div id="end-screen" class="hidden">
+            <h2 class="text-2xl md:text-3xl font-bold mb-2">Hoàn Thành!</h2>
+            <p class="text-gray-600 mb-4">Tổng thời gian của bạn là:</p>
+            <div id="final-time" class="text-5xl font-bold font-roboto-mono text-blue-600 mb-6"></div>
+            
+            <div class="mb-6">
+                 <input type="text" id="player-name" placeholder="Nhập tên của bạn" class="w-full max-w-xs text-center border-2 border-gray-300 rounded-lg p-3 focus:ring-blue-500 focus:border-blue-500 transition" maxlength="15">
+                 <button id="save-score-btn" class="mt-2 w-full max-w-xs bg-green-500 text-white font-bold py-3 px-6 rounded-lg hover:bg-green-600 transition-transform transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-green-300">
+                    Lưu Điểm
+                </button>
+            </div>
+
+            <button id="play-again-btn" class="w-full max-w-xs bg-gray-500 text-white font-bold py-3 px-6 rounded-lg hover:bg-gray-600 transition-transform transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-gray-300">
+                Chơi Lại
+            </button>
+        </div>
+        
+        <!-- Leaderboard -->
+        <div id="leaderboard" class="mt-8 pt-6 border-t-2 border-gray-200">
+            <h3 class="text-2xl font-bold mb-4 text-center text-gray-700">Bảng Xếp Hạng</h3>
+            <div id="leaderboard-loading" class="text-gray-500">Đang tải...</div>
+            <ol id="leaderboard-list" class="list-decimal list-inside space-y-2 text-left">
+                <!-- Leaderboard entries will be generated here -->
+            </ol>
+        </div>
+
+    </div>
+
+    <script type="module">
+        // Firebase Imports
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, query, onSnapshot, orderBy, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- Firebase Config ---
+        // IMPORTANT: These variables are provided by the environment. Do not change them.
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        // --- Firebase Initialization ---
+        let app, auth, db;
+        try {
+            app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+        } catch (e) {
+            console.error("Firebase initialization failed:", e);
+        }
+
+        // --- DOM Elements ---
+        const startScreen = document.getElementById('start-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const endScreen = document.getElementById('end-screen');
+        const startBtn = document.getElementById('start-btn');
+        const playAgainBtn = document.getElementById('play-again-btn');
+        const saveScoreBtn = document.getElementById('save-score-btn');
+        const licensePlateDisplay = document.getElementById('license-plate-display');
+        const answersContainer = document.getElementById('answers-container');
+        const questionCounter = document.getElementById('question-counter');
+        const timerDisplay = document.getElementById('timer');
+        const finalTimeDisplay = document.getElementById('final-time');
+        const playerNameInput = document.getElementById('player-name');
+        const leaderboardList = document.getElementById('leaderboard-list');
+        const leaderboardLoading = document.getElementById('leaderboard-loading');
+
+        // --- Game State ---
+        let currentQuestion = 0;
+        const totalQuestions = 10;
+        let correctAnswer = 0;
+        let totalTime = 0;
+        let questionStartTime;
+        let timerInterval;
+        let userId = null;
+        let scoreSaved = false;
+
+        // --- Firebase Authentication ---
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                userId = user.uid;
+                console.log("User is signed in with UID:", userId);
+                fetchLeaderboard();
+            } else {
+                signInAnonymously(auth).catch((error) => {
+                    console.error("Anonymous sign-in failed:", error);
+                });
+            }
+        });
+
+        // --- Game Logic ---
+        function startGame() {
+            currentQuestion = 0;
+            totalTime = 0;
+            scoreSaved = false;
+            startScreen.classList.add('hidden');
+            endScreen.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+            saveScoreBtn.disabled = false;
+            saveScoreBtn.classList.remove('bg-gray-400', 'cursor-not-allowed');
+            saveScoreBtn.classList.add('bg-green-500', 'hover:bg-green-600');
+            nextQuestion();
+        }
+
+        function nextQuestion() {
+            if (currentQuestion >= totalQuestions) {
+                endGame();
+                return;
+            }
+            currentQuestion++;
+            questionCounter.textContent = `Câu ${currentQuestion}/${totalQuestions}`;
+            
+            // Generate question
+            const plateInfo = generateLicensePlate();
+            correctAnswer = plateInfo.sum;
+            licensePlateDisplay.textContent = plateInfo.plate;
+            
+            // Generate answers
+            const answers = generateAnswers(correctAnswer);
+            displayAnswers(answers);
+
+            // Start timer
+            startTimer();
+        }
+
+        function generateLicensePlate() {
+            let plate = '';
+            let sum = 0;
+            for (let i = 0; i < 5; i++) {
+                const digit = Math.floor(Math.random() * 10);
+                plate += digit;
+                sum += digit;
+            }
+            return { plate, sum };
+        }
+
+        function generateAnswers(correctSum) {
+            const answers = new Set([correctSum]);
+            while (answers.size < 4) {
+                // Generate wrong answers in a reasonable range
+                const offset = Math.floor(Math.random() * 10) - 5;
+                const wrongAnswer = correctSum + offset;
+                if (wrongAnswer !== correctSum && wrongAnswer >= 0) {
+                    answers.add(wrongAnswer);
+                }
+            }
+            // Convert set to array and shuffle
+            return Array.from(answers).sort(() => Math.random() - 0.5);
+        }
+
+        function displayAnswers(answers) {
+            answersContainer.innerHTML = '';
+            answers.forEach(answer => {
+                const button = document.createElement('button');
+                button.textContent = answer;
+                button.classList.add('w-full', 'bg-gray-200', 'text-gray-800', 'font-bold', 'py-4', 'px-6', 'rounded-lg', 'text-2xl', 'hover:bg-gray-300', 'transition-transform', 'transform', 'hover:scale-105');
+                button.onclick = () => checkAnswer(answer, button);
+                answersContainer.appendChild(button);
+            });
+        }
+        
+        function startTimer() {
+            questionStartTime = Date.now();
+            timerInterval = setInterval(() => {
+                const elapsedTime = (Date.now() - questionStartTime) / 1000;
+                timerDisplay.textContent = elapsedTime.toFixed(2);
+            }, 10); // Update every 10ms for smooth display
+        }
+
+        function stopTimer() {
+             clearInterval(timerInterval);
+             const elapsedTime = Date.now() - questionStartTime;
+             totalTime += elapsedTime;
+        }
+
+        function checkAnswer(selectedAnswer, button) {
+            stopTimer();
+            // Disable all buttons to prevent multiple clicks
+            Array.from(answersContainer.children).forEach(btn => btn.disabled = true);
+
+            if (selectedAnswer === correctAnswer) {
+                button.classList.remove('bg-gray-200');
+                button.classList.add('bg-green-500', 'text-white', 'correct-answer');
+            } else {
+                button.classList.remove('bg-gray-200');
+                button.classList.add('bg-red-500', 'text-white', 'incorrect-answer');
+                // Highlight the correct answer
+                Array.from(answersContainer.children).forEach(btn => {
+                    if (parseInt(btn.textContent) === correctAnswer) {
+                        btn.classList.remove('bg-gray-200');
+                        btn.classList.add('bg-green-500', 'text-white');
+                    }
+                });
+            }
+
+            setTimeout(nextQuestion, 800); // Wait a bit before next question
+        }
+
+        function endGame() {
+            gameScreen.classList.add('hidden');
+            endScreen.classList.remove('hidden');
+            finalTimeDisplay.textContent = (totalTime / 1000).toFixed(3) + " giây";
+        }
+        
+        // --- Firestore Logic ---
+        async function saveScore() {
+            if (scoreSaved) return;
+            const playerName = playerNameInput.value.trim();
+            if (!playerName) {
+                alert("Vui lòng nhập tên của bạn!");
+                return;
+            }
+            if (!userId) {
+                alert("Lỗi xác thực người dùng. Vui lòng thử lại.");
+                return;
+            }
+
+            scoreSaved = true;
+            saveScoreBtn.disabled = true;
+            saveScoreBtn.textContent = 'Đang lưu...';
+            saveScoreBtn.classList.remove('bg-green-500', 'hover:bg-green-600');
+            saveScoreBtn.classList.add('bg-gray-400', 'cursor-not-allowed');
+
+
+            try {
+                const leaderboardCol = collection(db, `artifacts/${appId}/public/data/leaderboard`);
+                await addDoc(leaderboardCol, {
+                    name: playerName,
+                    time: totalTime, // Save time in milliseconds for accurate sorting
+                    createdAt: new Date()
+                });
+                console.log("Score saved successfully!");
+                saveScoreBtn.textContent = 'Đã lưu!';
+            } catch (error) {
+                console.error("Error saving score: ", error);
+                alert("Không thể lưu điểm. Vui lòng thử lại.");
+                scoreSaved = false; // Allow retry
+                saveScoreBtn.disabled = false;
+                saveScoreBtn.textContent = 'Lưu Điểm';
+                saveScoreBtn.classList.add('bg-green-500', 'hover:bg-green-600');
+                saveScoreBtn.classList.remove('bg-gray-400', 'cursor-not-allowed');
+            }
+        }
+
+        function fetchLeaderboard() {
+            if (!db) return;
+            const leaderboardCol = collection(db, `artifacts/${appId}/public/data/leaderboard`);
+            const q = query(leaderboardCol, orderBy("time", "asc"), limit(10));
+
+            onSnapshot(q, (querySnapshot) => {
+                leaderboardLoading.classList.add('hidden');
+                leaderboardList.innerHTML = '';
+                let rank = 1;
+                querySnapshot.forEach((doc) => {
+                    const data = doc.data();
+                    const li = document.createElement('li');
+                    li.classList.add('p-2', 'rounded-lg', 'flex', 'justify-between', 'items-center');
+                    
+                    if (rank === 1) li.classList.add('bg-yellow-100', 'font-bold');
+                    else if (rank === 2) li.classList.add('bg-gray-200');
+                    else if (rank === 3) li.classList.add('bg-orange-100');
+
+
+                    const nameSpan = document.createElement('span');
+                    nameSpan.textContent = `${rank}. ${data.name}`;
+
+                    const timeSpan = document.createElement('span');
+                    timeSpan.textContent = `${(data.time / 1000).toFixed(3)}s`;
+                    timeSpan.classList.add('font-semibold', 'font-roboto-mono');
+
+                    li.appendChild(nameSpan);
+                    li.appendChild(timeSpan);
+                    leaderboardList.appendChild(li);
+                    rank++;
+                });
+            }, (error) => {
+                console.error("Error fetching leaderboard:", error);
+                leaderboardLoading.textContent = "Không thể tải bảng xếp hạng.";
+            });
+        }
+
+        // --- Event Listeners ---
+        startBtn.addEventListener('click', startGame);
+        playAgainBtn.addEventListener('click', startGame);
+        saveScoreBtn.addEventListener('click', saveScore);
+
+    </script>
+</body>
+</html>
